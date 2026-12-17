@@ -65,13 +65,28 @@ class RdlLibrary
         return is_string($value) ? $value : \FFI::string($value);
     }
 
+    /** RDLNATIVE_LIB if it is set, otherwise the library installed by vendor/bin/majorsilence-reporting-install. */
+    private static function defaultPath(): string
+    {
+        $env = getenv('RDLNATIVE_LIB');
+        if (is_string($env) && $env !== '') {
+            return $env;
+        }
+        $path = NativeInstaller::libraryPath();
+        if (!is_file($path)) {
+            throw new \RuntimeException('The rdlnative library is not installed. Run vendor/bin/majorsilence-reporting-install, or pass its path to load().');
+        }
+        return $path;
+    }
+
     /**
      * Load the shared library from $lib_path and initialize the engine.
      * Returns an \FFI instance to pass to ReportNative.
      * @throws \RuntimeException on init failure
      */
-    public static function load(string $lib_path): \FFI
+    public static function load(?string $lib_path = null): \FFI
     {
+        $lib_path ??= self::defaultPath();
         // Tell the C# resolver where to find P/Invoke sibling libraries (libSkiaSharp.so,
         // libe_sqlite3.so, etc.) — must be set before rdl_init() is called.
         putenv('RDLNATIVE_LIB_DIR=' . dirname((string) realpath($lib_path)));
