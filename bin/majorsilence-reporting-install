@@ -1,0 +1,18 @@
+#!/usr/bin/env php
+<?php
+
+// Downloads the rdlnative library for this platform. Options: --force installs it again.
+
+declare(strict_types=1);
+
+require $_composer_autoload_path ?? dirname(__DIR__) . '/vendor/autoload.php';
+
+try {
+    \MajorsilenceReporting\NativeInstaller::install(
+        static function (string $message): void { echo $message, PHP_EOL; },
+        in_array('--force', $argv, true)
+    );
+} catch (\Throwable $e) {
+    fwrite(STDERR, $e->getMessage() . PHP_EOL);
+    exit(1);
+}

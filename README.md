@@ -147,24 +147,35 @@ ffi.enable=true
 
 ### Load the library
 
-Download the native shared library from the release (`majorsilence-reporting-rdlnative-linux.zip`, `-osx.zip`, or `-windows.zip`).
+Install the `rdlnative` library for your platform after `composer install` or `composer update`:
 
-| Platform | Library filename |
-|---|---|
-| Linux | `librdlnative.so` |
-| macOS | `librdlnative.dylib` |
-| Windows | `rdlnative.dll` |
+```bash
+vendor/bin/majorsilence-reporting-install
+```
 
-Keep the .NET runtime's sibling libraries (`libSkiaSharp.so`, `libe_sqlite3.so`, ...) in the same directory as `librdlnative.so`; they are found from there automatically.
+It downloads the library from the matching [Reporting release](https://github.com/majorsilence/Reporting/releases), checks it against the checksum in the package, and puts it in the package's `native` directory, where `load()` finds it. It does nothing when the right version is already there. It needs the PHP `zip` extension.
 
-> **Do not set `LD_LIBRARY_PATH` to the rdlnative directory.** It is not needed, and with rdlnative 27.0.0-alpha.11 it makes PHP crash with a segmentation fault the first time a report opens a SQLite database. On Linux, SkiaSharp also needs `libfontconfig1` (e.g. `apt-get install libfontconfig1`).
+Composer does not run commands of the packages it installs. To have it done on every install, add this to your own `composer.json`:
+
+```json
+"scripts": {
+    "post-install-cmd": "majorsilence-reporting-install",
+    "post-update-cmd": "majorsilence-reporting-install"
+}
+```
+
+To use your own copy, pass its path to `load()` or set `RDLNATIVE_LIB`. Keep the library next to its sibling libraries.
+
+On Linux the library needs glibc 2.34 or later (Ubuntu 22.04, Debian 12, RHEL 9) and ICU and fontconfig: `apt-get install libicu-dev libfontconfig1`. Without ICU the process is terminated on first use; if you cannot install it, set `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` in the environment before starting it.
+
+> **Do not set `LD_LIBRARY_PATH` to the rdlnative directory.** It is not needed, and with rdlnative 27.0.0-alpha.11 it makes PHP crash with a segmentation fault the first time a report opens a SQLite database.
 
 ```php
 use MajorsilenceReporting\RdlLibrary;
 use MajorsilenceReporting\ReportNative;
 
 // Load once per process
-$lib = RdlLibrary::load('/path/to/librdlnative.so');
+$lib = RdlLibrary::load();
 
 $rpt = new ReportNative($lib, '/path/to/report.rdl');
 $rpt->set_connection_string('Data Source=/path/to/northwindEF.db');
