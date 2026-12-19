@@ -2,7 +2,7 @@
 # Pin native.sha256 to a majorsilence/Reporting release: the assets this package downloads the rdlnative library
 # from, and their checksums. Run it as part of matching the package to a new release.
 #
-#   usage: pin-native.sh <tag>      e.g. pin-native.sh v27.0.0-alpha.17
+#   usage: pin-native.sh <tag>      e.g. pin-native.sh v27.0.0-alpha.20
 #
 # Requires: gh.
 set -euo pipefail
