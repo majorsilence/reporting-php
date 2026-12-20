@@ -28,6 +28,22 @@ final class NativeInstaller
     }
 
     /**
+     * Path of the installed library, if it is the version native.sha256 pins.
+     * @throws \RuntimeException if the library is missing or another version
+     */
+    public static function installedLibrary(): string
+    {
+        [$sha256] = self::pinned(self::platform()[0]);
+        if (!is_file(self::libraryPath())) {
+            throw new \RuntimeException('The rdlnative library is not installed. Run vendor/bin/majorsilence-reporting-install, or pass its path to load().');
+        }
+        if (@file_get_contents(self::directory() . DIRECTORY_SEPARATOR . '.installed') !== $sha256) {
+            throw new \RuntimeException('The installed rdlnative library is not the version this package pins. Run vendor/bin/majorsilence-reporting-install again, or pass its path to load().');
+        }
+        return self::libraryPath();
+    }
+
+    /**
      * Install the library unless the pinned version is already there.
      * @param callable(string): void|null $log receives progress messages
      * @return string path of the library
@@ -53,6 +69,7 @@ final class NativeInstaller
             throw new \RuntimeException('Cannot create a temporary file.');
         }
         $staging = $dir . '.' . bin2hex(random_bytes(4));
+        $previous = $staging . '.old';
         try {
             $url = self::RELEASES . "/$tag/$file";
             $log("Downloading $url");
@@ -63,14 +80,23 @@ final class NativeInstaller
                 throw new \RuntimeException("$file does not match its checksum in native.sha256.");
             }
             self::extract($zip, $rid, $staging);
-            file_put_contents($staging . DIRECTORY_SEPARATOR . '.installed', $sha256);
-            self::remove($dir);
+            if (file_put_contents($staging . DIRECTORY_SEPARATOR . '.installed', $sha256) === false) {
+                throw new \RuntimeException("Cannot write to $staging.");
+            }
+            // Keep the installed copy until the new one is in its place, and put it back if that fails.
+            if (is_dir($dir) && !rename($dir, $previous)) {
+                throw new \RuntimeException("Cannot replace $dir: is the library in use?");
+            }
             if (!rename($staging, $dir)) {
+                if (is_dir($previous)) {
+                    rename($previous, $dir);
+                }
                 throw new \RuntimeException("Cannot write to $dir.");
             }
         } finally {
             @unlink($zip);
             self::remove($staging);
+            self::remove($previous);
         }
         $log('Installed ' . self::libraryPath());
         return self::libraryPath();
@@ -84,6 +110,9 @@ final class NativeInstaller
     /** @return array{string, string} name of the release asset, and of the directory inside it */
     private static function platform(): array
     {
+        if (PHP_INT_SIZE !== 8) {
+            throw new \RuntimeException('The ' . self::LIBRARY . ' library needs a 64-bit PHP.');
+        }
         $arch = match (strtolower(php_uname('m'))) {
             'x86_64', 'amd64' => 'x64',
             'aarch64', 'arm64' => 'arm64',
