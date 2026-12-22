@@ -37,7 +37,7 @@ final class NativeInstaller
         if (!is_file(self::libraryPath())) {
             throw new \RuntimeException('The rdlnative library is not installed. Run vendor/bin/majorsilence-reporting-install, or pass its path to load().');
         }
-        if (@file_get_contents(self::directory() . DIRECTORY_SEPARATOR . '.installed') !== $sha256) {
+        if (!self::isPinned($sha256)) {
             throw new \RuntimeException('The installed rdlnative library is not the version this package pins. Run vendor/bin/majorsilence-reporting-install again, or pass its path to load().');
         }
         return self::libraryPath();
@@ -55,8 +55,7 @@ final class NativeInstaller
         [$sha256, $file, $tag] = self::pinned($asset);
 
         $dir = self::directory();
-        $stamp = $dir . DIRECTORY_SEPARATOR . '.installed';
-        if (!$force && is_file(self::libraryPath()) && @file_get_contents($stamp) === $sha256) {
+        if (!$force && self::isPinned($sha256)) {
             $log(self::LIBRARY . " $tag is already installed.");
             return self::libraryPath();
         }
@@ -80,7 +79,13 @@ final class NativeInstaller
                 throw new \RuntimeException("$file does not match its checksum in native.sha256.");
             }
             self::extract($zip, $rid, $staging);
-            if (file_put_contents($staging . DIRECTORY_SEPARATOR . '.installed', $sha256) === false) {
+            // The download's checksum, then the library's own, so a copy swapped in later is noticed.
+            $library = $staging . DIRECTORY_SEPARATOR . basename(self::libraryPath());
+            if (!is_file($library)) {
+                throw new \RuntimeException("$file has no " . basename($library) . '.');
+            }
+            $stamp = $sha256 . "\n" . hash_file('sha256', $library);
+            if (file_put_contents($staging . DIRECTORY_SEPARATOR . '.installed', $stamp) === false) {
                 throw new \RuntimeException("Cannot write to $staging.");
             }
             // Keep the installed copy until the new one is in its place, and put it back if that fails.
@@ -88,18 +93,28 @@ final class NativeInstaller
                 throw new \RuntimeException("Cannot replace $dir: is the library in use?");
             }
             if (!rename($staging, $dir)) {
-                if (is_dir($previous)) {
-                    rename($previous, $dir);
+                if (is_dir($previous) && !rename($previous, $dir)) {
+                    throw new \RuntimeException("Cannot write to $dir. The previous installation is in $previous.");
                 }
                 throw new \RuntimeException("Cannot write to $dir.");
             }
         } finally {
             @unlink($zip);
             self::remove($staging);
-            self::remove($previous);
         }
+        // Only once the new copy is in place: after a failure this may be the only one left.
+        self::remove($previous);
         $log('Installed ' . self::libraryPath());
         return self::libraryPath();
+    }
+
+    /** Whether the installed library is the one extracted from the pinned download. */
+    private static function isPinned(string $sha256): bool
+    {
+        $library = self::libraryPath();
+        $stamp = self::directory() . DIRECTORY_SEPARATOR . '.installed';
+        return is_file($library)
+            && @file_get_contents($stamp) === $sha256 . "\n" . hash_file('sha256', $library);
     }
 
     private static function directory(): string
