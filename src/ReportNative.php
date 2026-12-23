@@ -65,18 +65,17 @@ class RdlLibrary
         return is_string($value) ? $value : \FFI::string($value);
     }
 
-    /** RDLNATIVE_LIB if it is set, otherwise the library installed by vendor/bin/majorsilence-reporting-install. */
+    /** RDLNATIVE_LIB if it is set, otherwise the pinned library installed by vendor/bin/majorsilence-reporting-install. */
     private static function defaultPath(): string
     {
         $env = getenv('RDLNATIVE_LIB');
         if (is_string($env) && $env !== '') {
             return $env;
         }
-        $path = NativeInstaller::libraryPath();
-        if (!is_file($path)) {
-            throw new \RuntimeException('The rdlnative library is not installed. Run vendor/bin/majorsilence-reporting-install, or pass its path to load().');
+        if (!class_exists(NativeInstaller::class)) {
+            require_once __DIR__ . '/NativeInstaller.php'; // a manual install, without Composer's autoloader
         }
-        return $path;
+        return NativeInstaller::installedLibrary();
     }
 
     /**
