@@ -84,7 +84,11 @@ final class NativeInstaller
             if (!is_file($library)) {
                 throw new \RuntimeException("$file has no " . basename($library) . '.');
             }
-            $stamp = $sha256 . "\n" . hash_file('sha256', $library);
+            $librarySha256 = hash_file('sha256', $library);
+            if ($librarySha256 === false) {
+                throw new \RuntimeException("Cannot read $library.");
+            }
+            $stamp = $sha256 . "\n" . $librarySha256;
             if (file_put_contents($staging . DIRECTORY_SEPARATOR . '.installed', $stamp) === false) {
                 throw new \RuntimeException("Cannot write to $staging.");
             }
@@ -92,7 +96,13 @@ final class NativeInstaller
             if (is_dir($dir) && !rename($dir, $previous)) {
                 throw new \RuntimeException("Cannot replace $dir: is the library in use?");
             }
-            if (!rename($staging, $dir)) {
+            // An error handler may turn rename()'s warning into an exception; still restore the old copy then.
+            try {
+                $published = rename($staging, $dir);
+            } catch (\Throwable) {
+                $published = false;
+            }
+            if (!$published) {
                 if (is_dir($previous) && !rename($previous, $dir)) {
                     throw new \RuntimeException("Cannot write to $dir. The previous installation is in $previous.");
                 }
